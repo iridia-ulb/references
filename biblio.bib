@@ -2475,12 +2475,29 @@ Los Angeles, CA},
 }
 
 @InCollection{Buz2019signif,
-  author =       {Maxim Buzdalov},
+  author =       Buzdalov_M,
   title =        {Towards better estimation of statistical significance when
                   comparing evolutionary algorithms},
   crossref =     "GECCO2019c",
   pages =        {1782--1788},
   doi =          {10.1145/3319619.3326899},
+}
+
+@InCollection{BuzSha2014provably,
+  author       = Buzdalov_M #and# {Shalyto, A.},
+  title        = {A Provably Asymptotically Fast Version of the Generalized
+                  {Jensen} Algorithm for Non-dominated Sorting.},
+  crossref     = {PPSN2014},
+  doi          = {10.1007/978-3-319-10762-2_52},
+  abstract     = {The non-dominated sorting algorithm by Jensen, generalized by
+                  Fortin et al to handle the cases of equal objective values,
+                  has the running time complexity of $O(N \log^{K-1} N)$ in the
+                  general case. Here $N$ is the number of points, $K$ is the
+                  number of objectives and $K$ is thought to be a constant when
+                  $N$ varies. However, the complexity was not proven to be the
+                  same in the worst case. A slightly modified version of the
+                  algorithm is presented, for which it is proven that its
+                  worst-case running time complexity is $O(N \log^{K-1} N)$.}
 }
 
 @TechReport{CI-235-07,
@@ -2673,8 +2690,7 @@ Los Angeles, CA},
 }
 
 @InCollection{CheBuzDoeDan2023aac,
-  author       = {Chen, Deyao} #and# {Buzdalov, Maxim} #and# Doerr_C #and#
-                  Dang_Nguyen,
+  author       = {Chen, Deyao} #and# Buzdalov_M #and# Doerr_C #and# Dang_Nguyen,
   title        = {Using Automated Algorithm Configuration for Parameter
                   Control},
   pages        = {38--49},
@@ -4612,8 +4628,8 @@ doi =           {10.1007/978-3-642-38516-2_16},
 
 @InCollection{Fiel2023ndtree,
   author       = Fieldsend,
-  title        = {On the Active Use of an {ND}-{Tree}-Based Archive
-                  for Multi-Objective Optimisation},
+  title        = {On the Active Use of an {ND}-{Tree}-Based Archive for
+                  Multi-Objective Optimisation},
   pages        = {1--14},
   crossref     = {EA2023},
   doi          = {10.1007/978-3-031-42616-2_1},
@@ -4636,7 +4652,7 @@ doi =           {10.1007/978-3-642-38516-2_16},
                   evolution strategy --- but we emphasise such data structures
                   are optimisation algorithm agnostic, and may be effectively
                   integrated across the range of evolutionary (and
-                  non-evolutionary) optimisers.},
+                  non-evolutionary) optimisers.}
 }
 
 @InCollection{Fieldsend2020data,
@@ -5262,12 +5278,12 @@ doi =           {10.1007/978-3-642-38516-2_16},
 }
 
 @InProceedings{GaoNieLi2019vis,
-  author =       {Gao, Huiru and Nie, Haifeng and Li, Ke},
-  crossref =     "CEC2019",
-  title =        {Visualisation of {Pareto} Front Approximation: A Short Survey
+  author       = {Gao, Huiru and Nie, Haifeng} #and# Li_Ke,
+  title        = {Visualisation of {Pareto} Front Approximation: A Short Survey
                   and Empirical Comparisons},
-  pages =        {1750--1757},
-  doi =          {10.1109/CEC.2019.8790298},
+  pages        = {1750--1757},
+  crossref     = {CEC2019},
+  doi          = {10.1109/CEC.2019.8790298}
 }
 
 @InCollection{GarDas2008,
@@ -14239,6 +14255,29 @@ doi =           {10.1007/978-3-642-38516-2_16},
                   discover relationships between algorithm performance and
                   instance features in human-readable form.},
   keywords     = {Genetic programming,Model-based tuning,Parameter tuning}
+}
+
+@InCollection{YakBuz2017inds,
+  author       = {Ilya Yakupov} #and# Buzdalov_M,
+  title        = {Improved incremental non-dominated sorting for steady-state
+                  evolutionary multiobjective optimization},
+  pages        = {649--656},
+  crossref     = {GECCO2017},
+  doi          = {10.1145/3071178.3071307},
+  abstract     = {We present an algorithm for incremental non-dominated
+                  sorting, a procedure to use with steady-state multiobjective
+                  algorithms, with the complexity of $O(N(\log N)^{M-2})$ for a
+                  single insertion, where $N$ is the number of points and $M$
+                  is the number of objectives. This result generalizes the
+                  previously known $O(N)$ algorithm designed for two
+                  objectives.  Our experimental performance study showed that
+                  our algorithm demonstrates a superior performance compared to
+                  the competitors, including various modifications of the
+                  divide-and-conquer non-dominated sorting algorithm (which
+                  significantly improve the performance on their own), and the
+                  state-of-the-art Efficient Non-domination Level Update
+                  algorithm. Only for $M = 2$ the specialized algorithm for two
+                  dimensions outperforms the new algorithm.}
 }
 
 @InCollection{YamHalColIac2017,
