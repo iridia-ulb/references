@@ -10,11 +10,9 @@ for filename in "$@"; do
     BEFORE_SIZE=$(stat -c%s "$filename")
     # Ubuntu's Ghostscript AppArmor profile restricts workspace files by extension.
     GS_OUTPUT=$(mktemp --suffix=.pdf -- "$filename-tmp-XXXXXX")
-    trap 'rm -f -- "$GS_OUTPUT"' EXIT
     gs -q -dNOPAUSE -dBATCH -sDEVICE=pdfwrite $GS_OPTIONS -sOutputFile="$GS_OUTPUT" "$filename"
     echo After gs: $(du -h "$GS_OUTPUT")
     QPDF_OUTPUT=$(mktemp --suffix=.pdf -- "$filename-qpdf-XXXXXX")
-    trap 'rm -f -- "$GS_OUTPUT" "$QPDF_OUTPUT"' EXIT
     qpdf $QPDF_OPTIONS "$GS_OUTPUT" "$QPDF_OUTPUT"
     echo After qpdf: $(du -h "$QPDF_OUTPUT")
     AFTER_SIZE=$(stat -c%s "$QPDF_OUTPUT")
@@ -27,5 +25,4 @@ for filename in "$@"; do
         echo "$0: Success !"
     fi
     rm -f -- "$GS_OUTPUT" "$QPDF_OUTPUT"
-    trap - EXIT
 done
