@@ -1,0 +1,82 @@
+name: Diagnose Ghostscript
+
+on:
+  push:
+    branches:
+      - copilot/fix-ghostscript-compression-20261214
+
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Install diagnostic dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ghostscript qpdf strace
+
+      - name: Reproduce and inspect Ghostscript
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/gs-debug-bin"
+          curl -fsSL --retry 3 \
+            https://raw.githubusercontent.com/iridia-ulb/references/gh-pages/testbib.pdf \
+            -o "$GITHUB_WORKSPACE/test/testbib.pdf"
+          cd "$GITHUB_WORKSPACE/test"
+
+          echo '--- Runner and file permissions ---'
+          printf 'ImageOS=%s ImageVersion=%s\n' "${ImageOS:-unknown}" "${ImageVersion:-unknown}"
+          gs --version
+          id
+          pwd
+          umask
+          stat -c '%A %a %U:%G %n' . testbib.pdf
+          touch testbib.pdf-tmp
+          stat -c '%A %a %U:%G %n' testbib.pdf-tmp
+          rm testbib.pdf-tmp
+
+          cat > "$RUNNER_TEMP/gs-debug-bin/gs" <<'EOF'
+          #!/usr/bin/env bash
+          exec /usr/bin/gs -dDEBUG "$@"
+          EOF
+          chmod +x "$RUNNER_TEMP/gs-debug-bin/gs"
+          set +e
+          PATH="$RUNNER_TEMP/gs-debug-bin:$PATH" ./compress.sh testbib.pdf > "$RUNNER_TEMP/compress-debug.log" 2>&1
+          status=$?
+          set -e
+          echo "--- Original compress.sh with Ghostscript -dDEBUG: exit $status ---"
+          tail -n 80 "$RUNNER_TEMP/compress-debug.log"
+
+          options=(-dNOPAUSE -dBATCH -sDEVICE=pdfwrite -dPDFSETTINGS=/ebook
+            -dCompatibilityLevel=1.5 -dAutoRotatePages=/None -dPrinted=false
+            -dNOPLATFONTS -dEmbedAllFonts=true)
+          run_case() {
+            local label=$1 output=$2 safety=$3 status
+            set +e
+            /usr/bin/gs -q "${options[@]}" "$safety" "-sOutputFile=$output" testbib.pdf > "$RUNNER_TEMP/$label.log" 2>&1
+            status=$?
+            set -e
+            echo "--- $label: output=$output $safety exit=$status ---"
+            tail -n 15 "$RUNNER_TEMP/$label.log"
+            if [ -e "$output" ]; then stat -c '%A %a %U:%G %n' "$output"; fi
+          }
+          run_case suffix testbib.pdf-tmp -dSAFER
+          run_case prefix tmp-testbib.pdf -dSAFER
+          run_case relative ./testbib.pdf-tmp -dSAFER
+          run_case absolute "$GITHUB_WORKSPACE/test/absolute.pdf-tmp" -dSAFER
+          run_case tempdir "$RUNNER_TEMP/tempdir.pdf-tmp" -dSAFER
+          run_case nosafe nosafe.pdf-tmp -dNOSAFER
+
+          set +e
+          strace -f -e trace=file -o "$RUNNER_TEMP/ghostscript.trace" \
+            /usr/bin/gs -q "${options[@]}" -dSAFER \
+            -sOutputFile=traced.pdf-tmp testbib.pdf > "$RUNNER_TEMP/traced.log" 2>&1
+          status=$?
+          set -e
+          echo "--- File system trace: exit $status ---"
+          cat "$RUNNER_TEMP/traced.log"
+          grep -F 'traced.pdf-tmp' "$RUNNER_TEMP/ghostscript.trace" || true
+          echo '--- AppArmor-related kernel messages ---'
+          sudo journalctl -k --no-pager -n 200 | grep -Ei 'apparmor|denied' || true
