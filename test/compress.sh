@@ -19,6 +19,7 @@ for filename in "$@"; do
     echo After qpdf: $(du -h "$QPDF_OUTPUT")
     AFTER_SIZE=$(stat -c%s "$QPDF_OUTPUT")
     if (( BEFORE_SIZE > AFTER_SIZE)); then
+        chmod --reference="$filename" "$QPDF_OUTPUT"
         if ! mv "$QPDF_OUTPUT" "$filename"; then
             echo "$0: cannot overwrite $filename" >&2
             exit 1

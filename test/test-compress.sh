@@ -54,6 +54,24 @@ if [[ $(cat "$test_dir/input.pdf-tmp2") != "existing file" ]]; then
 fi
 check_no_temp input.pdf
 
+gs -q -dNOPAUSE -dBATCH -sDEVICE=pdfwrite -sOutputFile="$test_dir/seed.pdf" \
+    -c '/Helvetica findfont 12 scalefont setfont 2000 { 50 700 moveto (Compressible regression test text) show } repeat showpage'
+qpdf --stream-data=uncompress --object-streams=disable "$test_dir/seed.pdf" "$test_dir/mode.pdf"
+chmod 0640 "$test_dir/mode.pdf"
+before=$(stat -c%s "$test_dir/mode.pdf")
+PATH="$test_dir/bin:$PATH" "$script_dir/compress.sh" "$test_dir/mode.pdf"
+after=$(stat -c%s "$test_dir/mode.pdf")
+if (( after >= before )); then
+    echo "Expected the test PDF to be compressed" >&2
+    exit 1
+fi
+if [[ $(stat -c%a "$test_dir/mode.pdf") != 640 ]]; then
+    echo "Compression changed the input file's permissions" >&2
+    exit 1
+fi
+qpdf --check "$test_dir/mode.pdf"
+check_no_temp mode.pdf
+
 cp -- "$input" "$test_dir/failure.pdf"
 status=0
 FAIL_GS=1 PATH="$test_dir/bin:$PATH" "$script_dir/compress.sh" "$test_dir/failure.pdf" || status=$?
