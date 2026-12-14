@@ -11,7 +11,7 @@ on:
     paths-ignore: ['README.md','bibpool/**','**precommit*','setup_worktree.sh','mklog','**.latexmkrc','.gitignore']
 
 env:
-  cache-version: v2
+  cache-version: v2 # Bump to invalidate the TinyTeX cache.
 
 jobs:
   ci:
@@ -43,7 +43,7 @@ jobs:
             doicheck: [ 'articles.bib', 'biblio.bib', 'crossref.bib', './scripts/doi_check.R', './github/**.yml' ]
             linter: [ './*.bib', './scripts/linter', './github/**.yml' ]
             fastcheck:  [ './*.bib', './scripts/fast_check.sh', './github/**.yml' ]
-            dotest: [ './*.bib', './test/test.sh', './test/compress.sh', './test/*.bst', './test/*.tex', './github/**.yml']
+            dotest: [ './*.bib', './test/test.sh', './test/compress.sh', './test/*.bst', './test/*.tex', '.github/texlive_packages', '.github/workflows/test-and-deploy.yml' ]
 
       - name: 🧹 Fast check
         if: ${{ steps.filter.outputs.fastcheck == 'true' }}
@@ -133,9 +133,63 @@ jobs:
         run: |
           echo "✅ All bibliography and DOI checks passed!"
 
+  # Install TinyTeX and the LaTeX packages only once and cache them, so that each
+  # job of the test matrix only needs to restore the cache.
+  tinytex:
+    name: Prepare TinyTeX
+    needs: ci
+    if: ${{ needs.ci.outputs.dotest == 'true' }}
+    runs-on: ubuntu-latest
+    env:
+      TINYTEX_INSTALLER: TinyTeX-1
+      TINYTEX_VERSION: '2025.12'
+      TEXLIVE_YEAR: '2025'
+    outputs:
+      cache-key: ${{ steps.cache-tinytex.outputs.cache-primary-key }}
+    steps:
+      - name: 📥 Check out repository
+        uses: actions/checkout@v6
+
+      - name: 📋 Check TinyTeX cache
+        id: cache-tinytex
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.TinyTeX
+          key: ${{ env.cache-version }}-${{ runner.os }}-${{ runner.arch }}-tinytex-${{ env.TINYTEX_INSTALLER }}-${{ env.TINYTEX_VERSION }}-texlive-${{ env.TEXLIVE_YEAR }}-${{ hashFiles('.github/texlive_packages') }}
+          lookup-only: true
+
+      - name: 🔧 Setup TinyTeX
+        if: steps.cache-tinytex.outputs.cache-hit != 'true'
+        uses: r-lib/actions/setup-tinytex@v2-branch
+
+      - name: 📦 Install LaTeX packages
+        if: steps.cache-tinytex.outputs.cache-hit != 'true'
+        # FIXME: How to find the repository URL automatically according to the version?
+        run: |
+          texlive_packages=./.github/texlive_packages
+          mirror=https://ftp.math.utah.edu/pub/tex/historic
+          which tlmgr
+          tlmgr --version
+          echo "Updating TexLive"
+          # Keep no backups (not required, simply makes cache bigger)
+          tlmgr option repository "${mirror}/systems/texlive/${TEXLIVE_YEAR}/tlnet-final"
+          tlmgr option -- autobackup 0
+          echo "Updating tlmgr itself"
+          tlmgr update --self
+          echo "Install ${texlive_packages}"
+          tlmgr install $(sed 's/\s*#.*//;/^\s*$/d' "${texlive_packages}")
+          tlmgr path add
+
+      - name: 📋 Save TinyTeX cache
+        if: steps.cache-tinytex.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.TinyTeX
+          key: ${{ steps.cache-tinytex.outputs.cache-primary-key }}
+
   test:
     name: BibTeX Testing ${{ matrix.main }}.tex ${{ matrix.style }}.bst
-    needs: ci
+    needs: [ci, tinytex]
     if: ${{ needs.ci.outputs.dotest == 'true' }}
     runs-on: ubuntu-latest
     strategy:
@@ -155,39 +209,23 @@ jobs:
       - name: 📥 Check out repository
         uses: actions/checkout@v6
 
-      # - name: 📋 Cache TinyTeX
-      #   id: cache-tinytex
-      #   uses: actions/cache@v4
-      #   with:
-      #     path: ~/.TinyTeX
-      #     key: ${{ env.cache-version }}-${{ runner.os }}-tinytex-${{ hashFiles('.github/texlive_packages') }}
-      #     restore-keys: |
-      #       ${{ env.cache-version }}-${{ runner.os }}-tinytex-
+      - name: 📋 Restore TinyTeX cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.TinyTeX
+          key: ${{ needs.tinytex.outputs.cache-key }}
+          fail-on-cache-miss: true
 
-      - name: 🔧 Setup TinyTeX
-        uses: r-lib/actions/setup-tinytex@v2-branch
-        #if: ${{ env.FILES_CHANGED != 0 }} #&& steps.cache-tinytex.outputs.cache-hit != 'true'}}
-        env:
-          TINYTEX_INSTALLER: TinyTeX-1
-          TINYTEX_VERSION: 2025.12
-
-      - name: 📦 Install LaTeX packages
-        #if: ${{ env.FILES_CHANGED != 0 }} #&& steps.cache-tinytex.outputs.cache-hit != 'true'}}
-        # FIXME: How to find the repository URL automatically according to the version?
+      # Restoring the cache does not add TinyTeX to the PATH (setup-tinytex does that).
+      - name: 🔧 Add TinyTeX to PATH
         run: |
-          texlive_packages=./.github/texlive_packages
-          mirror=https://ftp.math.utah.edu/pub/tex/historic
-          which tlmgr
-          tlmgr --version
-          echo "Updating TexLive"
-          # Keep no backups (not required, simply makes cache bigger)
-          tlmgr option repository ${mirror}/systems/texlive/2025/tlnet-final
-          tlmgr option -- autobackup 0
-          echo "Updating tlmgr itself"
-          tlmgr update --self
-          echo "Install ${texlive_packages}"
-          tlmgr install $(sed 's/\s*#.*//;/^\s*$/d' "${texlive_packages}")
-          tlmgr path add
+          tinytex_bin=$(echo "$HOME"/.TinyTeX/bin/*)
+          if [ ! -x "${tinytex_bin}/latexmk" ]; then
+            echo "::error::latexmk not found in '${tinytex_bin}'"
+            exit 1
+          fi
+          echo "${tinytex_bin}" >> "$GITHUB_PATH"
+          "${tinytex_bin}/tlmgr" --version
 
       - name: 🧪 Run LaTeX tests
         run: |
