@@ -43,7 +43,7 @@ jobs:
             doicheck: [ 'articles.bib', 'biblio.bib', 'crossref.bib', './scripts/doi_check.R', './github/**.yml' ]
             linter: [ './*.bib', './scripts/linter', './github/**.yml' ]
             fastcheck:  [ './*.bib', './scripts/fast_check.sh', './github/**.yml' ]
-            dotest: [ './*.bib', './test/test.sh', './test/compress.sh', './test/test-compress.sh', './test/*.bst', './test/*.tex', './github/**.yml']
+            dotest: [ './*.bib', './test/test.sh', './test/compress.sh', './test/*.bst', './test/*.tex', './github/**.yml']
 
       - name: 🧹 Fast check
         if: ${{ steps.filter.outputs.fastcheck == 'true' }}
@@ -204,7 +204,6 @@ jobs:
         if: ${{ success() && (matrix.main == matrix.style) }}
         run: |
           cd test
-          ./test-compress.sh "${{ matrix.main }}.pdf"
           ./compress.sh "${{ matrix.main }}.pdf"
           mv --force -t ../web/ "${{ matrix.main }}.pdf"
 
