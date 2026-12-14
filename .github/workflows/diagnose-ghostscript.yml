@@ -5,11 +5,34 @@ on:
     branches:
       - copilot/fix-ghostscript-compression-20261214
 
+permissions:
+  contents: read
+
 jobs:
   diagnose:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Set up TinyTeX
+        uses: r-lib/actions/setup-tinytex@v2-branch
+        env:
+          TINYTEX_INSTALLER: TinyTeX-1
+          TINYTEX_VERSION: 2025.12
+
+      - name: Install LaTeX packages
+        run: |
+          mirror=https://ftp.math.utah.edu/pub/tex/historic
+          tlmgr option repository "${mirror}/systems/texlive/2025/tlnet-final"
+          tlmgr option -- autobackup 0
+          tlmgr update --self
+          tlmgr install $(sed 's/\s*#.*//;/^\s*$/d' .github/texlive_packages)
+          tlmgr path add
+
+      - name: Build the original PDF
+        run: cd test && ./test.sh -single testbib testbib
 
       - name: Install diagnostic dependencies
         run: |
@@ -23,19 +46,25 @@ jobs:
           mkdir -p "$RUNNER_TEMP/gs-debug-bin"
           curl -fsSL --retry 3 \
             https://raw.githubusercontent.com/iridia-ulb/references/gh-pages/testbib.pdf \
-            -o "$GITHUB_WORKSPACE/test/testbib.pdf"
+            -o "$GITHUB_WORKSPACE/test/testbib-published.pdf"
           cd "$GITHUB_WORKSPACE/test"
 
           echo '--- Runner and file permissions ---'
           printf 'ImageOS=%s ImageVersion=%s\n' "${ImageOS:-unknown}" "${ImageVersion:-unknown}"
+          type -a gs
           gs --version
           id
           pwd
           umask
           stat -c '%A %a %U:%G %n' . testbib.pdf
-          touch testbib.pdf-tmp
-          stat -c '%A %a %U:%G %n' testbib.pdf-tmp
-          rm testbib.pdf-tmp
+          if [ -e testbib.pdf-tmp ] || [ -L testbib.pdf-tmp ]; then
+            echo 'The expected Ghostscript output path already exists:'
+            ls -ld testbib.pdf-tmp
+          else
+            touch testbib.pdf-tmp
+            stat -c '%A %a %U:%G %n' testbib.pdf-tmp
+            rm testbib.pdf-tmp
+          fi
 
           cat > "$RUNNER_TEMP/gs-debug-bin/gs" <<'EOF'
           #!/usr/bin/env bash
@@ -48,6 +77,13 @@ jobs:
           set -e
           echo "--- Original compress.sh with Ghostscript -dDEBUG: exit $status ---"
           tail -n 80 "$RUNNER_TEMP/compress-debug.log"
+
+          set +e
+          PATH="$RUNNER_TEMP/gs-debug-bin:$PATH" ./compress.sh testbib-published.pdf > "$RUNNER_TEMP/published-debug.log" 2>&1
+          status=$?
+          set -e
+          echo "--- Published PDF with Ghostscript -dDEBUG: exit $status ---"
+          tail -n 30 "$RUNNER_TEMP/published-debug.log"
 
           options=(-dNOPAUSE -dBATCH -sDEVICE=pdfwrite -dPDFSETTINGS=/ebook
             -dCompatibilityLevel=1.5 -dAutoRotatePages=/None -dPrinted=false
@@ -80,3 +116,15 @@ jobs:
           grep -F 'traced.pdf-tmp' "$RUNNER_TEMP/ghostscript.trace" || true
           echo '--- AppArmor-related kernel messages ---'
           sudo journalctl -k --no-pager -n 200 | grep -Ei 'apparmor|denied' || true
+
+      - name: Preserve detailed diagnostic logs
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: ghostscript-diagnostics
+          path: |
+            ${{ runner.temp }}/compress-debug.log
+            ${{ runner.temp }}/published-debug.log
+            ${{ runner.temp }}/ghostscript.trace
+          if-no-files-found: ignore
+          retention-days: 1
