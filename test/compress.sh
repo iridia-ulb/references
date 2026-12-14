@@ -13,16 +13,18 @@ for filename in "$@"; do
     trap 'rm -f -- "$GS_OUTPUT"' EXIT
     gs -q -dNOPAUSE -dBATCH -sDEVICE=pdfwrite $GS_OPTIONS -sOutputFile="$GS_OUTPUT" "$filename"
     echo After gs: $(du -h "$GS_OUTPUT")
-    qpdf $QPDF_OPTIONS "$GS_OUTPUT" "$filename-tmp2"
-    echo After qpdf: $(du -h "$filename-tmp2")
-    AFTER_SIZE=$(stat -c%s "$filename-tmp2")
+    QPDF_OUTPUT=$(mktemp --suffix=.pdf -- "$filename-qpdf-XXXXXX")
+    trap 'rm -f -- "$GS_OUTPUT" "$QPDF_OUTPUT"' EXIT
+    qpdf $QPDF_OPTIONS "$GS_OUTPUT" "$QPDF_OUTPUT"
+    echo After qpdf: $(du -h "$QPDF_OUTPUT")
+    AFTER_SIZE=$(stat -c%s "$QPDF_OUTPUT")
     if (( BEFORE_SIZE > AFTER_SIZE)); then
-        if ! mv "$filename-tmp2" "$filename"; then
+        if ! mv "$QPDF_OUTPUT" "$filename"; then
             echo "$0: cannot overwrite $filename" >&2
             exit 1
         fi
         echo "$0: Success !"
     fi
-    rm -f -- "$GS_OUTPUT" "$filename-tmp2"
+    rm -f -- "$GS_OUTPUT" "$QPDF_OUTPUT"
     trap - EXIT
 done

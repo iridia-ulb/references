@@ -32,18 +32,24 @@ export REAL_GS
 REAL_GS=$(command -v gs)
 
 check_no_temp() {
-    if compgen -G "$test_dir/$1-tmp-*.pdf" > /dev/null; then
-        echo "Ghostscript temporary file was not removed for $1" >&2
+    if compgen -G "$test_dir/$1-tmp-*.pdf" > /dev/null ||
+       compgen -G "$test_dir/$1-qpdf-*.pdf" > /dev/null; then
+        echo "Temporary file was not removed for $1" >&2
         exit 1
     fi
 }
 
 cp -- "$input" "$test_dir/input.pdf"
 printf 'existing file\n' > "$test_dir/input.pdf-tmp.pdf"
+printf 'existing file\n' > "$test_dir/input.pdf-tmp2"
 PATH="$test_dir/bin:$PATH" "$script_dir/compress.sh" "$test_dir/input.pdf"
 qpdf --check "$test_dir/input.pdf"
 if [[ $(cat "$test_dir/input.pdf-tmp.pdf") != "existing file" ]]; then
     echo "An existing PDF was overwritten" >&2
+    exit 1
+fi
+if [[ $(cat "$test_dir/input.pdf-tmp2") != "existing file" ]]; then
+    echo "An existing qpdf output was overwritten" >&2
     exit 1
 fi
 check_no_temp input.pdf
@@ -60,6 +66,7 @@ check_no_temp failure.pdf
 
 cat > "$test_dir/bin/qpdf" <<'EOF'
 #!/bin/bash
+printf 'partial output\n' > "${@: -1}"
 echo "Simulated qpdf failure" >&2
 exit 43
 EOF
